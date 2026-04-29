@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,23 +31,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     setState(() => _errorMessage = null);
 
-    final success = await ref.read(authNotifierProvider.notifier).signIn(
+    final errorMsg = await ref.read(authNotifierProvider.notifier).signIn(
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
 
-    if (success && mounted) {
+    if (errorMsg == null && mounted) {
       // Admin kontrolü yap
       final isAdmin = await ref.read(isAdminProvider.future);
       if (mounted) {
-        if (isAdmin) {
-          context.go('/admin');
+        if (kIsWeb) {
+          // Web: Sadece admin giriş yapabilir
+          if (isAdmin) {
+            context.go('/admin');
+          } else {
+            context.go('/access-denied');
+          }
         } else {
-          context.go('/');
+          // Mobil: Admin ise admin paneli, değilse ana sayfa
+          if (isAdmin) {
+            context.go('/admin');
+          } else {
+            context.go('/');
+          }
         }
       }
     } else if (mounted) {
-      setState(() => _errorMessage = 'E-posta veya şifre hatalı');
+      setState(() => _errorMessage = errorMsg ?? 'E-posta veya şifre hatalı');
     }
   }
 

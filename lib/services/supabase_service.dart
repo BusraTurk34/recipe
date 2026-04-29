@@ -3,7 +3,7 @@ import '../models/recipe.dart';
 import '../models/category.dart';
 import '../models/rating.dart';
 import '../models/profile.dart';
-
+import '../models/comment.dart';
 class SupabaseService {
   final SupabaseClient _client = Supabase.instance.client;
 
@@ -20,11 +20,12 @@ class SupabaseService {
     required String email,
     required String password,
     required String username,
+    String role = 'user',
   }) async {
     return await _client.auth.signUp(
       email: email,
       password: password,
-      data: {'username': username, 'role': 'user'},
+      data: {'username': username, 'role': role},
     );
   }
 
@@ -176,4 +177,48 @@ class SupabaseService {
       onConflict: 'user_id,recipe_id',
     );
   }
+
+  // ==================== COMMENTS ====================
+
+  /// Get comments for a recipe
+  Future<List<Comment>> getComments(int recipeId) async {
+    final data = await _client
+        .from('comments')
+        .select('*, profiles(username)')
+        .eq('recipe_id', recipeId)
+        .order('created_at', ascending: true);
+
+    return (data as List).map((json) => Comment.fromJson(json)).toList();
+  }
+
+  /// Add a comment
+  Future<Comment> addComment(int recipeId, String content) async {
+    final user = currentUser;
+    if (user == null) throw Exception('Giriş yapmalısınız');
+
+    final data = await _client
+        .from('comments')
+        .insert({
+          'user_id': user.id,
+          'recipe_id': recipeId,
+          'content': content,
+        })
+        .select('*, profiles(username)')
+        .single();
+        
+    return Comment.fromJson(data);
+  }
+
+  /// Delete a comment
+  Future<void> deleteComment(int commentId) async {
+    final user = currentUser;
+    if (user == null) throw Exception('Giriş yapmalısınız');
+
+    await _client
+        .from('comments')
+        .delete()
+        .eq('id', commentId)
+        .eq('user_id', user.id); // Sadece kendi yorumunu silebilir
+  }
 }
+

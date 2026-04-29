@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../mobile/screens/home_screen.dart';
@@ -6,10 +7,11 @@ import '../mobile/screens/register_screen.dart';
 import '../mobile/screens/recipe_detail_screen.dart';
 import '../admin/screens/admin_dashboard.dart';
 import '../admin/screens/recipe_form_screen.dart';
+import '../admin/screens/access_denied_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/',
     routes: [
       // ---- Auth Routes ----
       GoRoute(
@@ -49,6 +51,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = int.parse(state.pathParameters['id']!);
           return RecipeFormScreen(recipeId: id);
         },
+      ),
+
+      // ---- Erişim Engellendi (Web - Admin değilse) ----
+      GoRoute(
+        path: '/access-denied',
+        builder: (context, state) => const AccessDeniedScreen(),
       ),
     ],
   );

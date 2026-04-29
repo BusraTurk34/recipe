@@ -2,19 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
 import '../../providers/recipe_provider.dart';
 import '../../providers/rating_provider.dart';
+import '../../providers/comment_provider.dart';
+import '../../providers/auth_provider.dart';
+import 'package:intl/intl.dart';
 
-class RecipeDetailScreen extends ConsumerWidget {
+class RecipeDetailScreen extends ConsumerStatefulWidget {
   final int recipeId;
 
   const RecipeDetailScreen({super.key, required this.recipeId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final recipeAsync = ref.watch(recipeDetailProvider(recipeId));
-    final userRatingAsync = ref.watch(userRatingProvider(recipeId));
+  ConsumerState<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
+}
+
+class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
+  final _commentController = TextEditingController();
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recipeAsync = ref.watch(recipeDetailProvider(widget.recipeId));
+    final userRatingAsync = ref.watch(userRatingProvider(widget.recipeId));
+    final commentsAsync = ref.watch(recipeCommentsProvider(widget.recipeId));
+    
+    final authState = ref.watch(authStateProvider).valueOrNull;
+    final isLoggedIn = authState?.session != null;
+    final currentUserId = authState?.session?.user.id;
 
     return Scaffold(
       body: recipeAsync.when(
@@ -143,47 +165,72 @@ class RecipeDetailScreen extends ConsumerWidget {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 12),
-                            userRatingAsync.when(
-                              data: (existingRating) => RatingBar.builder(
-                                initialRating:
-                                    existingRating?.score.toDouble() ?? 0,
-                                minRating: 1,
-                                direction: Axis.horizontal,
-                                allowHalfRating: false,
-                                itemCount: 5,
-                                itemSize: 40,
-                                itemPadding: const EdgeInsets.symmetric(
-                                    horizontal: 4),
-                                itemBuilder: (context, _) => Icon(
-                                  Icons.star,
-                                  color: AppTheme.starColor,
+                            
+                            if (isLoggedIn) ...[
+                              userRatingAsync.when(
+                                data: (existingRating) => RatingBar.builder(
+                                  initialRating:
+                                      existingRating?.score.toDouble() ?? 0,
+                                  minRating: 1,
+                                  direction: Axis.horizontal,
+                                  allowHalfRating: false,
+                                  itemCount: 5,
+                                  itemSize: 40,
+                                  itemPadding: const EdgeInsets.symmetric(
+                                      horizontal: 4),
+                                  itemBuilder: (context, _) => Icon(
+                                    Icons.star,
+                                    color: AppTheme.starColor,
+                                  ),
+                                  unratedColor:
+                                      AppTheme.starColor.withValues(alpha: 0.2),
+                                  onRatingUpdate: (rating) async {
+                                    await ref
+                                        .read(ratingNotifierProvider.notifier)
+                                        .rateRecipe(
+                                            widget.recipeId, rating.toInt());
+                                    ref.invalidate(
+                                        recipeDetailProvider(widget.recipeId));
+                                    ref.invalidate(recipesProvider);
+                                    ref.invalidate(userRatingProvider(widget.recipeId));
+                                  },
                                 ),
-                                unratedColor:
-                                    AppTheme.starColor.withValues(alpha: 0.2),
-                                onRatingUpdate: (rating) async {
-                                  await ref
-                                      .read(ratingNotifierProvider.notifier)
-                                      .rateRecipe(
-                                          recipeId, rating.toInt());
-                                  // Tarif detayını yenile (güncel ortalama)
-                                  ref.invalidate(
-                                      recipeDetailProvider(recipeId));
-                                  ref.invalidate(recipesProvider);
-                                },
+                                loading: () =>
+                                    const CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                error: (_, __) =>
+                                    const Text('Puan yüklenemedi'),
                               ),
-                              loading: () =>
-                                  const CircularProgressIndicator(
-                                      strokeWidth: 2),
-                              error: (_, __) =>
-                                  const Text('Puan yüklenemedi'),
-                            ),
-                            if (userRatingAsync.valueOrNull != null) ...[
+                              if (userRatingAsync.valueOrNull != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Puanınız: ${userRatingAsync.valueOrNull!.score}/5',
+                                  style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 13),
+                                ),
+                              ],
+                            ] else ...[
                               const SizedBox(height: 8),
-                              Text(
-                                'Puanınız: ${userRatingAsync.valueOrNull!.score}/5',
-                                style: TextStyle(
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 13),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.info_outline, size: 18, color: AppTheme.textSecondary),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Puan vermek ve yorum yapmak için',
+                                    style: TextStyle(color: AppTheme.textSecondary),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: () => context.push('/login'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor,
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Giriş Yap'),
                               ),
                             ],
                           ],
@@ -274,8 +321,160 @@ class RecipeDetailScreen extends ConsumerWidget {
                               ),
                             ),
                       ],
+                      
+                      const SizedBox(height: 32),
+                      const Divider(),
+                      const SizedBox(height: 16),
+                      
+                      // Yorumlar Başlığı
+                      Text('Yorumlar',
+                          style: Theme.of(context).textTheme.headlineMedium),
+                      const SizedBox(height: 16),
 
-                      const SizedBox(height: 40),
+                      // Yorum ekleme kutusu (Sadece giriş yapmışsa)
+                      if (isLoggedIn) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
+                              child: Icon(Icons.person, color: AppTheme.primaryColor),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: _commentController,
+                                maxLines: 3,
+                                minLines: 1,
+                                decoration: InputDecoration(
+                                  hintText: 'Bir yorum yazın...',
+                                  filled: true,
+                                  fillColor: Colors.grey.shade100,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              onPressed: () async {
+                                final text = _commentController.text.trim();
+                                if (text.isNotEmpty) {
+                                  await ref.read(commentNotifierProvider.notifier)
+                                      .addComment(widget.recipeId, text);
+                                  _commentController.clear();
+                                }
+                              },
+                              icon: Icon(Icons.send, color: AppTheme.primaryColor),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+
+                      // Yorum Listesi
+                      commentsAsync.when(
+                        data: (comments) {
+                          if (comments.isEmpty) {
+                            return Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24.0),
+                                child: Text('Henüz yorum yapılmamış. İlk yorumu siz yapın!', 
+                                  style: TextStyle(color: Colors.grey.shade600),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            );
+                          }
+                          
+                          return ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: comments.length,
+                            separatorBuilder: (context, index) => const Divider(height: 32),
+                            itemBuilder: (context, index) {
+                              final comment = comments[index];
+                              final isMyComment = currentUserId == comment.userId;
+                              
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  CircleAvatar(
+                                    backgroundColor: Colors.grey.shade200,
+                                    child: const Icon(Icons.person, color: Colors.grey),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              comment.username ?? 'Anonim Kullanıcı',
+                                              style: const TextStyle(fontWeight: FontWeight.bold),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              DateFormat('dd.MM.yyyy HH:mm').format(comment.createdAt.toLocal()),
+                                              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                                            ),
+                                            const Spacer(),
+                                            if (isMyComment)
+                                              InkWell(
+                                                onTap: () async {
+                                                  // Yorum silme işlemi
+                                                  final confirm = await showDialog<bool>(
+                                                    context: context,
+                                                    builder: (ctx) => AlertDialog(
+                                                      title: const Text('Yorumu Sil'),
+                                                      content: const Text('Bu yorumu silmek istediğinize emin misiniz?'),
+                                                      actions: [
+                                                        TextButton(
+                                                          onPressed: () => Navigator.pop(ctx, false),
+                                                          child: const Text('İptal'),
+                                                        ),
+                                                        TextButton(
+                                                          onPressed: () => Navigator.pop(ctx, true),
+                                                          child: Text('Sil', style: TextStyle(color: AppTheme.errorColor)),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  );
+                                                  
+                                                  if (confirm == true) {
+                                                    await ref.read(commentNotifierProvider.notifier)
+                                                        .deleteComment(widget.recipeId, comment.id);
+                                                  }
+                                                },
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(4.0),
+                                                  child: Icon(Icons.delete_outline, size: 18, color: AppTheme.errorColor),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(comment.content),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                        loading: () => const Center(child: Padding(
+                          padding: EdgeInsets.all(20.0),
+                          child: CircularProgressIndicator(),
+                        )),
+                        error: (error, _) => Text('Yorumlar yüklenirken hata oluştu: $error', style: TextStyle(color: AppTheme.errorColor)),
+                      ),
+
+                      const SizedBox(height: 60),
                     ],
                   ),
                 ),
@@ -292,3 +491,4 @@ class RecipeDetailScreen extends ConsumerWidget {
     );
   }
 }
+

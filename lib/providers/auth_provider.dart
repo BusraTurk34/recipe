@@ -34,10 +34,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
 
   AuthNotifier(this._service) : super(const AsyncData(null));
 
-  Future<bool> signUp({
+  Future<String?> signUp({
     required String email,
     required String password,
     required String username,
+    String role = 'user',
   }) async {
     state = const AsyncLoading();
     try {
@@ -45,16 +46,20 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
         email: email,
         password: password,
         username: username,
+        role: role,
       );
       state = const AsyncData(null);
-      return true;
+      return null;
+    } on AuthException catch (e) {
+      state = AsyncError(e, StackTrace.current);
+      return e.message;
     } catch (e) {
       state = AsyncError(e, StackTrace.current);
-      return false;
+      return e.toString();
     }
   }
 
-  Future<bool> signIn({
+  Future<String?> signIn({
     required String email,
     required String password,
   }) async {
@@ -62,10 +67,13 @@ class AuthNotifier extends StateNotifier<AsyncValue<void>> {
     try {
       await _service.signIn(email: email, password: password);
       state = const AsyncData(null);
-      return true;
+      return null;
+    } on AuthException catch (e) {
+      state = AsyncError(e, StackTrace.current);
+      return e.message;
     } catch (e) {
       state = AsyncError(e, StackTrace.current);
-      return false;
+      return e.toString();
     }
   }
 

@@ -97,20 +97,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
             actions: [
-              Container(
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.logout, color: Colors.white),
-                  tooltip: 'Çıkış Yap',
-                  onPressed: () async {
-                    await ref.read(authNotifierProvider.notifier).signOut();
-                    if (context.mounted) context.go('/login');
-                  },
-                ),
+              Consumer(
+                builder: (context, ref, child) {
+                  final authState = ref.watch(authStateProvider).valueOrNull;
+                  final isLoggedIn = authState?.session != null;
+
+                  if (isLoggedIn) {
+                    return Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: IconButton(
+                        icon: const Icon(Icons.logout, color: Colors.white),
+                        tooltip: 'Çıkış Yap',
+                        onPressed: () async {
+                          await ref.read(authNotifierProvider.notifier).signOut();
+                          // No redirect, just stay on home page
+                        },
+                      ),
+                    );
+                  } else {
+                    return Container(
+                      margin: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.login, size: 18),
+                        label: const Text('Giriş Yap'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppTheme.primaryColor,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                        onPressed: () => context.go('/login'),
+                      ),
+                    );
+                  }
+                },
               ),
             ],
           ),

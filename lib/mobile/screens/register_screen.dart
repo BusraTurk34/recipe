@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,16 +35,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     setState(() => _errorMessage = null);
 
-    final success = await ref.read(authNotifierProvider.notifier).signUp(
+    final errorMsg = await ref.read(authNotifierProvider.notifier).signUp(
           email: _emailController.text.trim(),
           password: _passwordController.text,
           username: _usernameController.text.trim(),
+          role: kIsWeb ? 'admin' : 'user',
         );
 
-    if (success && mounted) {
-      context.go('/');
+    if (errorMsg == null && mounted) {
+      if (kIsWeb) {
+        // Web'den kayıt olan admin olur, admin paneline git
+        context.go('/admin');
+      } else {
+        // Mobil'den kayıt olan kullanıcı, ana sayfaya git
+        context.go('/');
+      }
     } else if (mounted) {
-      setState(() => _errorMessage = 'Kayıt olunamadı. E-posta zaten kullanılıyor olabilir.');
+      setState(() => _errorMessage = errorMsg ?? 'Bilinmeyen bir hata oluştu');
     }
   }
 
